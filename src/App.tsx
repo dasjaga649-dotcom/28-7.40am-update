@@ -1471,11 +1471,16 @@ const safeRenderMarkdown = (content: string): string => {
     const html = marked(processed) as string;
 
     // Basic XSS protection - remove dangerous attributes and scripts
-    const safeHtml = html
+    let safeHtml = html
       .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
       .replace(/javascript:/gi, '')
       .replace(/on\w+="[^"]*"/gi, '')
       .replace(/on\w+='[^']*'/gi, '');
+
+    // Fix cases where a leading '#' remains inside heading tags
+    safeHtml = safeHtml.replace(/<(h[1-6])(\b[^>]*)>#{1,6}\s+/gi, '<$1$2>');
+    // Remove any empty headings that may have been introduced
+    safeHtml = safeHtml.replace(/<h[1-6][^>]*>\s*<\/h[1-6]>/gi, '');
 
     return safeHtml;
   } catch (error) {
