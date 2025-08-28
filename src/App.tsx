@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { marked } from 'marked';
 import './App.css';
 import Navigation from './components/Navigation';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
+import { Document as DocxDocument, Packer, Paragraph, HeadingLevel, TextRun, ExternalHyperlink, Table as DocxTable, TableRow, TableCell, WidthType, ImageRun } from 'docx';
 
 // Configure marked for better rendering and security
 marked.setOptions({
@@ -271,9 +274,33 @@ function App() {
     processed = processed.replace(/\\n/g, '\n');
     processed = processed.replace(/\n\s*\n\s*\n/g, '\n\n');
 
-    // Handle lists that might not be properly formatted
-    processed = processed.replace(/^(\s*)[-*+]\s/gm, '$1- ');
-    processed = processed.replace(/^(\s*)(\d+)\.\s/gm, '$1$2. ');
+    // Line-wise normalization to preserve horizontal rules (---) while fixing bullets
+    const lines = processed.split(/\n/);
+    const normalized = lines.map((line) => {
+      const trimmed = line.trim();
+      // Detect HR: three or more -, _, or * with only spaces between
+      if (/^[-_*](\s*[-_*]){2,}$/.test(trimmed)) {
+        return '---';
+      }
+      // Bullet like '-' or '*' or '+' with missing/extra spaces (but not HR)
+      const bulletMatch = line.match(/^(\s*)[-*+]\s*(.+)$/);
+      if (bulletMatch) {
+        const indent = bulletMatch[1];
+        const content = bulletMatch[2];
+        return `${indent}- ${content}`;
+      }
+      // Numbered list normalization
+      const numMatch = line.match(/^(\s*)(\d+)\.\s*(.+)$/);
+      if (numMatch) {
+        const indent = numMatch[1];
+        const num = numMatch[2];
+        const content = numMatch[3];
+        return `${indent}${num}. ${content}`;
+      }
+      return line;
+    }).join('\n');
+
+    processed = normalized;
 
     // Handle headers that might not have proper spacing
     processed = processed.replace(/^(#+)(\S)/gm, '$1 $2');
@@ -447,16 +474,31 @@ function App() {
                   placeholder="🎤 Ask me anything..."
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
-                  className="client-search-input"
+                  disabled={isLoading}
+                  className={`client-search-input${isLoading ? ' searching' : ''}`}
                 />
                 <button
-                  type="submit"
-                  className="search-send-button"
-                  disabled={!inputValue.trim()}
+                  type={inputValue.trim() ? 'submit' : 'button'}
+                  onClick={!inputValue.trim() && !isLoading ? () => console.log('Voice input placeholder clicked') : undefined}
+                  className={`search-send-button${isLoading ? ' searching' : ''}`}
+                  disabled={isLoading}
                 >
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-5 h-5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 713.27 20.876L5.999 12zm0 0h7.5" />
-                  </svg>
+                  {isLoading ? (
+                    <div className="searching-animation" aria-label="Loading">
+                      <span className="dot"></span>
+                      <span className="dot"></span>
+                      <span className="dot"></span>
+                    </div>
+                  ) : inputValue.trim() ? (
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-5 h-5">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 713.27 20.876L5.999 12zm0 0h7.5" />
+                    </svg>
+                  ) : (
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
+                      <path d="M12 14a3 3 0 003-3V7a3 3 0 10-6 0v4a3 3 0 003 3z" />
+                      <path d="M19 11a1 1 0 10-2 0 5 5 0 11-10 0 1 1 0 10-2 0 7 7 0 006 6.92V21a1 1 0 102 0v-3.08A7 7 0 0019 11z" />
+                    </svg>
+                  )}
                 </button>
               </div>
             </form>
@@ -505,7 +547,7 @@ function App() {
       </div>
 
       {/* Chat Input Form with Menu */}
-      <div className="sticky bottom-0 bg-white py-4">
+      <div className="sticky bottom-0 bg-white py-4 chat-input-sticky">
         <div className="chat-search-container">
           <form id="chat-form" className="chat-search-form" onSubmit={handleFormSubmit}>
             <div className="chat-input-wrapper" ref={menuRef}>
@@ -516,7 +558,7 @@ function App() {
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 disabled={isLoading}
-                className="chat-search-input"
+                className={`chat-search-input${isLoading ? ' searching' : ''}`}
               />
 
               {/* Three Dots Menu Inside Input */}
@@ -533,15 +575,25 @@ function App() {
               </button>
 
               <button
-                type="submit"
-                disabled={isLoading || !inputValue.trim()}
-                className="chat-send-button"
+                type={inputValue.trim() ? 'submit' : 'button'}
+                onClick={!inputValue.trim() && !isLoading ? () => console.log('Voice input placeholder clicked') : undefined}
+                className={`chat-send-button${isLoading ? ' searching' : ''}`}
+                disabled={isLoading}
               >
                 {isLoading ? (
-                  <span>...</span>
-                ) : (
+                  <div className="searching-animation" aria-label="Loading">
+                    <span className="dot"></span>
+                    <span className="dot"></span>
+                    <span className="dot"></span>
+                  </div>
+                ) : inputValue.trim() ? (
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-5 h-5">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                  </svg>
+                ) : (
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
+                    <path d="M12 14a3 3 0 003-3V7a3 3 0 10-6 0v4a3 3 0 003 3z" />
+                    <path d="M19 11a1 1 0 10-2 0 5 5 0 11-10 0 1 1 0 10-2 0 7 7 0 006 6.92V21a1 1 0 102 0v-3.08A7 7 0 0019 11z" />
                   </svg>
                 )}
               </button>
@@ -757,61 +809,109 @@ const MessageActions: React.FC<{
       });
   };
 
-  const generatePDF = () => {
+  const generatePDF = async () => {
     try {
-      // Create content for PDF with uploaded logo
-      let content = '';
+      const buildExportHtml = (): string => {
+        const htmlAnswer = safeRenderMarkdown(
+          renderTables(message.text || '', message.response?.tables || [])
+        );
 
-      // Add Hutech logo reference (uploaded image)
-      content += 'HUTECH SOLUTIONS\n';
-      content += 'Logo: https://cdn.builder.io/api/v1/image/assets%2F10441328364c47c595b473db8971cc31%2F1ba354186d5543baa8be89171a8f9823?format=webp&width=800\n';
-      content += 'Connecting People and Technology\n\n';
+        const relatedImages = (message.response?.related_content || [])
+          .filter(i => i.image)
+          .map(i => `<div style="margin: 10px 0;">
+              <div style="font-weight:600;color:#374151;margin-bottom:6px;">${i.title}</div>
+              <img src="${i.image}" alt="${i.title}" style="max-width:100%;height:auto;border:1px solid #e5e7eb;border-radius:8px"/>
+            </div>`)
+          .join('');
 
-      if (message.query) {
-        content += `QUESTION: ${message.query}\n\n`;
+        const files = (message.response?.file_links || [])
+          .map(f => `<div style="margin:6px 0;"><span>📄 </span><a href="${f.url}" target="_blank" style="color:#2563eb;text-decoration:none;">${f.title}</a></div>`)
+          .join('');
+
+        const pages = (message.response?.related_content || [])
+          .map(p => `<div style="margin:6px 0;"><span>🔗 </span><a href="${p.url}" target="_blank" style="color:#2563eb;text-decoration:none;">${p.title}</a></div>`)
+          .join('');
+
+        return `
+          <div style="padding:24px; font-family: Arial, Helvetica, sans-serif; color:#1f2937;">
+            ${message.query ? `<h1 style="font-size:18px;margin:0 0 12px 0;color:#111827;">${message.query}</h1>` : ''}
+            <div class="answer-block">${htmlAnswer}</div>
+            ${relatedImages ? `<h2 style="font-size:16px;margin:18px 0 8px 0;color:#111827;">Related Images</h2>${relatedImages}` : ''}
+            ${files ? `<h2 style="font-size:16px;margin:18px 0 8px 0;color:#111827;">Files</h2>${files}` : ''}
+            ${pages ? `<h2 style="font-size:16px;margin:18px 0 8px 0;color:#111827;">Related Pages</h2>${pages}` : ''}
+          </div>
+          <style>
+            .answer-block table { width:100%; border-collapse: collapse; margin: 12px 0; }
+            .answer-block th, .answer-block td { border: 1px solid #e5e7eb; padding: 8px; text-align:left; }
+            .answer-block thead { background:#f3f4f6; }
+            .answer-block img { max-width: 100%; height:auto; }
+            .answer-block p { margin: 8px 0; }
+            .answer-block ul { margin: 8px 0 8px 16px; }
+            .answer-block ol { margin: 8px 0 8px 16px; }
+            .answer-block h1,.answer-block h2,.answer-block h3 { margin: 12px 0 6px 0; }
+            code { background:#f3f4f6; padding:2px 4px; border-radius:4px; }
+          </style>
+        `;
+      };
+
+      const createTempContainer = (html: string): HTMLDivElement => {
+        const el = document.createElement('div');
+        el.style.position = 'fixed';
+        el.style.left = '-10000px';
+        el.style.top = '0';
+        el.style.width = '800px';
+        el.innerHTML = html;
+        document.body.appendChild(el);
+        return el;
+      };
+
+      const inlineImages = async (root: HTMLElement) => {
+        const imgs = Array.from(root.querySelectorAll('img')) as HTMLImageElement[];
+        await Promise.all(
+          imgs.map(async (img) => {
+            try {
+              const res = await fetch(img.src, { mode: 'cors' });
+              const blob = await res.blob();
+              const reader = new FileReader();
+              const dataUrl: string = await new Promise((resolve, reject) => {
+                reader.onloadend = () => resolve(reader.result as string);
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+              });
+              img.src = dataUrl;
+            } catch {}
+          })
+        );
+      };
+
+      const html = buildExportHtml();
+      const container = createTempContainer(html);
+      await inlineImages(container);
+
+      const canvas = await html2canvas(container, { scale: 2, useCORS: true });
+      const imgData = canvas.toDataURL('image/png');
+
+      const pdf = new jsPDF('p', 'pt', 'a4');
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+      const imgWidth = pdfWidth;
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+      let heightLeft = imgHeight;
+      let position = 0;
+
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pdfHeight;
+
+      while (heightLeft > 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pdfHeight;
       }
 
-      const answerText = message.text?.replace(/<[^>]*>/g, '') || '';
-      content += `ANSWER:\n${answerText}\n\n`;
-
-      // Add related content images if available
-      if (message.response?.related_content && message.response.related_content.length > 0) {
-        content += 'RELATED IMAGES:\n';
-        message.response.related_content.forEach(item => {
-          if (item.image) {
-            content += `${item.title}: ${item.image}\n`;
-          }
-        });
-        content += '\n';
-      }
-
-      // Add file links
-      if (message.response?.file_links && message.response.file_links.length > 0) {
-        content += 'FILE LINKS:\n';
-        message.response.file_links.forEach(link => {
-          content += `${link.title}: ${link.url}\n`;
-        });
-        content += '\n';
-      }
-
-      // Add related content URLs
-      if (message.response?.related_content && message.response.related_content.length > 0) {
-        content += 'PAGE URLS:\n';
-        message.response.related_content.forEach(item => {
-          content += `${item.title}: ${item.url}\n`;
-        });
-      }
-
-      // Create a simple text-based PDF substitute
-      const blob = new Blob([content], { type: 'text/plain' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'hutech-response.txt';
-      a.click();
-      URL.revokeObjectURL(url);
-
-      alert('Content downloaded as text file (PDF library not available in this environment)');
+      pdf.save('hutech-response.pdf');
+      document.body.removeChild(container);
     } catch (error) {
       console.error('PDF generation failed:', error);
       alert('PDF export failed. Please try again.');
@@ -822,45 +922,52 @@ const MessageActions: React.FC<{
     try {
       let markdown = '';
 
-      // Add Hutech logo (uploaded image)
-      markdown += '![Hutech Solutions](https://cdn.builder.io/api/v1/image/assets%2F10441328364c47c595b473db8971cc31%2F1ba354186d5543baa8be89171a8f9823?format=webp&width=800)\n\n';
-      markdown += '# Hutech Solutions\n';
-      markdown += '*Connecting People and Technology*\n\n';
-      markdown += '---\n\n';
-
       if (message.query) {
         markdown += `# ${message.query}\n\n`;
       }
 
       const answerText = message.text?.replace(/<[^>]*>/g, '') || '';
-      markdown += `## Answer\n\n${answerText}\n\n`;
+      markdown += `${answerText}\n\n`;
 
-      // Add related content images
-      if (message.response?.related_content && message.response.related_content.length > 0) {
-        const itemsWithImages = message.response.related_content.filter(item => item.image);
-        if (itemsWithImages.length > 0) {
-          markdown += '## Related Images\n\n';
-          itemsWithImages.forEach(item => {
-            markdown += `### ${item.title}\n`;
-            markdown += `![${item.title}](${item.image})\n\n`;
+      // Tables as GitHub-flavored Markdown
+      if (message.response?.tables && message.response.tables.length > 0) {
+        message.response.tables.forEach(tbl => {
+          markdown += `\n### ${tbl.title}\n\n`;
+          if (tbl.headers && tbl.headers.length) {
+            markdown += `| ${tbl.headers.join(' | ')} |\n`;
+            markdown += `| ${tbl.headers.map(() => '---').join(' | ')} |\n`;
+          }
+          tbl.rows.forEach(row => {
+            markdown += `| ${row.join(' | ')} |\n`;
+          });
+          markdown += `\n`;
+        });
+      }
+
+      // Related images
+      if (message.response?.related_content) {
+        const imgs = message.response.related_content.filter(i => i.image);
+        if (imgs.length) {
+          markdown += `\n## Related Images\n\n`;
+          imgs.forEach(i => {
+            markdown += `![${i.title}](${i.image})\n\n`;
           });
         }
       }
 
-      // Add file links
+      // File links
       if (message.response?.file_links && message.response.file_links.length > 0) {
-        markdown += '## File Links\n\n';
+        markdown += '\n## Files\n\n';
         message.response.file_links.forEach(link => {
-          markdown += `- [📄 ${link.title}](${link.url})\n`;
+          markdown += `- [${link.title}](${link.url})\n`;
         });
-        markdown += '\n';
       }
 
-      // Add related content URLs
+      // Related pages
       if (message.response?.related_content && message.response.related_content.length > 0) {
-        markdown += '## Related Pages\n\n';
+        markdown += '\n## Related Pages\n\n';
         message.response.related_content.forEach(item => {
-          markdown += `- [🔗 ${item.title}](${item.url})\n`;
+          markdown += `- [${item.title}](${item.url})\n`;
         });
       }
 
@@ -877,87 +984,110 @@ const MessageActions: React.FC<{
     }
   };
 
-  const generateDOCX = () => {
+  const generateDOCX = async () => {
     try {
-      // Create content for DOCX (using HTML format as fallback)
-      let htmlContent = `
-        <html>
-          <head>
-            <title>Hutech Solutions - Response</title>
-            <style>
-              body { font-family: Arial, sans-serif; margin: 40px; line-height: 1.6; }
-              h1 { color: #2563eb; border-bottom: 2px solid #2563eb; padding-bottom: 10px; }
-              h2 { color: #374151; margin-top: 30px; }
-              h3 { color: #6b7280; }
-              .logo { text-align: center; margin-bottom: 30px; }
-              .tagline { text-align: center; font-style: italic; color: #6b7280; margin-bottom: 30px; }
-              .content { margin: 20px 0; }
-              .links { margin-top: 20px; }
-              .links a { display: block; margin: 8px 0; padding: 5px; background: #f3f4f6; text-decoration: none; border-radius: 4px; }
-              .links a:hover { background: #e5e7eb; }
-              .images img { max-width: 100%; height: auto; margin: 10px 0; border: 1px solid #e5e7eb; border-radius: 8px; }
-              hr { border: none; border-top: 1px solid #e5e7eb; margin: 30px 0; }
-            </style>
-          </head>
-          <body>
-            <div class="logo">
-              <img src="https://cdn.builder.io/api/v1/image/assets%2F10441328364c47c595b473db8971cc31%2F1ba354186d5543baa8be89171a8f9823?format=webp&width=800" alt="Hutech Solutions" style="height: 80px;">
-            </div>
-            <div class="tagline">
-              <strong>Connecting People and Technology</strong>
-            </div>
-            <hr>
-      `;
+      const children: Paragraph[] = [];
 
       if (message.query) {
-        htmlContent += `<h1>${message.query}</h1>`;
+        children.push(new Paragraph({ text: message.query, heading: HeadingLevel.HEADING_1 }));
       }
 
-      const answerText = message.text?.replace(/<[^>]*>/g, '') || '';
-      htmlContent += `<div class="content"><h2>Answer</h2><p>${answerText}</p></div>`;
+      const answerText = (message.text?.replace(/<[^>]*>/g, '') || '').trim();
+      if (answerText) {
+        answerText.split('\n').forEach(line => {
+          if (line.trim()) children.push(new Paragraph({ text: line }));
+        });
+      }
 
-      // Add related content images
-      if (message.response?.related_content && message.response.related_content.length > 0) {
-        const itemsWithImages = message.response.related_content.filter(item => item.image);
-        if (itemsWithImages.length > 0) {
-          htmlContent += '<div class="images"><h2>Related Images</h2>';
-          itemsWithImages.forEach(item => {
-            htmlContent += `<h3>${item.title}</h3>`;
-            htmlContent += `<img src="${item.image}" alt="${item.title}">`;
+      // Tables
+      if (message.response?.tables && message.response.tables.length > 0) {
+        message.response.tables.forEach(tbl => {
+          children.push(new Paragraph({ text: tbl.title, heading: HeadingLevel.HEADING_2 }));
+          const rows: TableRow[] = [];
+          if (tbl.headers && tbl.headers.length) {
+            rows.push(
+              new TableRow({
+                children: tbl.headers.map(h => new TableCell({
+                  width: { size: 100 / tbl.headers.length, type: WidthType.PERCENTAGE },
+                  children: [new Paragraph({ children: [new TextRun({ text: h, bold: true })] })],
+                }))
+              })
+            );
+          }
+          tbl.rows.forEach(r => {
+            rows.push(
+              new TableRow({
+                children: r.map(cell => new TableCell({
+                  width: { size: 100 / (tbl.headers?.length || r.length || 1), type: WidthType.PERCENTAGE },
+                  children: [new Paragraph({ text: cell })],
+                }))
+              })
+            );
           });
-          htmlContent += '</div>';
+          children.push(new DocxTable({ rows }));
+        });
+      }
+
+      // Images (related content)
+      if (message.response?.related_content) {
+        const imgs = message.response.related_content.filter(i => i.image);
+        if (imgs.length) {
+          children.push(new Paragraph({ text: 'Related Images', heading: HeadingLevel.HEADING_2 }));
+          for (const i of imgs) {
+            children.push(new Paragraph({ text: i.title, heading: HeadingLevel.HEADING_3 }));
+            try {
+              const res = await fetch(i.image as string);
+              const buf = await res.arrayBuffer();
+              children.push(new Paragraph({
+                children: [
+                  new ImageRun({ data: buf, transformation: { width: 480, height: 270 } })
+                ]
+              }));
+            } catch {}
+          }
         }
       }
 
-      // Add file links
+      // Files
       if (message.response?.file_links && message.response.file_links.length > 0) {
-        htmlContent += '<div class="links"><h2>File Links</h2>';
+        children.push(new Paragraph({ text: 'Files', heading: HeadingLevel.HEADING_2 }));
         message.response.file_links.forEach(link => {
-          htmlContent += `<a href="${link.url}" target="_blank">📄 ${link.title}</a>`;
+          children.push(new Paragraph({
+            children: [
+              new TextRun({ text: `${link.title}: ` }),
+              new ExternalHyperlink({
+                children: [new TextRun({ text: link.url, style: 'Hyperlink' })],
+                link: link.url,
+              }),
+            ]
+          }));
         });
-        htmlContent += '</div>';
       }
 
-      // Add related content URLs
+      // Related Pages
       if (message.response?.related_content && message.response.related_content.length > 0) {
-        htmlContent += '<div class="links"><h2>Related Pages</h2>';
+        children.push(new Paragraph({ text: 'Related Pages', heading: HeadingLevel.HEADING_2 }));
         message.response.related_content.forEach(item => {
-          htmlContent += `<a href="${item.url}" target="_blank">🔗 ${item.title}</a>`;
+          children.push(new Paragraph({
+            children: [
+              new TextRun({ text: `${item.title}: ` }),
+              new ExternalHyperlink({
+                children: [new TextRun({ text: item.url, style: 'Hyperlink' })],
+                link: item.url,
+              })
+            ]
+          }));
         });
-        htmlContent += '</div>';
       }
 
-      htmlContent += '</body></html>';
-
-      const blob = new Blob([htmlContent], { type: 'text/html' });
+      const doc = new DocxDocument({ sections: [{ properties: {}, children }] });
+      const blob = await Packer.toBlob(doc);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'hutech-response.html';
+      a.download = 'hutech-response.docx';
       a.click();
       URL.revokeObjectURL(url);
-
-      alert('Content downloaded as HTML file (DOCX library not available in this environment)');
     } catch (error) {
       console.error('DOCX generation failed:', error);
       alert('DOCX export failed. Please try again.');
@@ -1019,7 +1149,7 @@ const MessageActions: React.FC<{
                   }
                 }}
                 className="block w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                title="Export as PDF (text format)"
+                title="Export as PDF"
               >
                 PDF
               </button>
@@ -1049,7 +1179,7 @@ const MessageActions: React.FC<{
                   }
                 }}
                 className="block w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                title="Export as DOCX (HTML format)"
+                title="Export as DOCX"
               >
                 DOCX
               </button>
@@ -1122,9 +1252,7 @@ const BotMessage: React.FC<{
           <div className="p-4 rounded-xl prose text-gray-800">
             <div dangerouslySetInnerHTML={{
               __html: safeRenderMarkdown(
-                renderIcons(
-                  renderTables(message.text, response?.tables || [])
-                )
+                renderTables(message.text, response?.tables || [])
               )
             }} />
           </div>
@@ -1363,11 +1491,16 @@ const safeRenderMarkdown = (content: string): string => {
     const html = marked(processed) as string;
 
     // Basic XSS protection - remove dangerous attributes and scripts
-    const safeHtml = html
+    let safeHtml = html
       .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
       .replace(/javascript:/gi, '')
       .replace(/on\w+="[^"]*"/gi, '')
       .replace(/on\w+='[^']*'/gi, '');
+
+    // Fix cases where a leading '#' remains inside heading tags
+    safeHtml = safeHtml.replace(/<(h[1-6])(\b[^>]*)>#{1,6}\s+/gi, '<$1$2>');
+    // Remove any empty headings that may have been introduced
+    safeHtml = safeHtml.replace(/<h[1-6][^>]*>\s*<\/h[1-6]>/gi, '');
 
     return safeHtml;
   } catch (error) {
