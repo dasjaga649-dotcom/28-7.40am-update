@@ -523,7 +523,7 @@ function App() {
       </div>
 
       {/* Chat Input Form with Menu */}
-      <div className="sticky bottom-0 bg-white py-4">
+      <div className="sticky bottom-0 bg-white py-4 chat-input-sticky">
         <div className="chat-search-container">
           <form id="chat-form" className="chat-search-form" onSubmit={handleFormSubmit}>
             <div className="chat-input-wrapper" ref={menuRef}>
