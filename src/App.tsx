@@ -3,7 +3,8 @@ import { marked } from 'marked';
 import './App.css';
 import Navigation from './components/Navigation';
 import { jsPDF } from 'jspdf';
-import { Document as DocxDocument, Packer, Paragraph, HeadingLevel, TextRun, ExternalHyperlink } from 'docx';
+import html2canvas from 'html2canvas';
+import { Document as DocxDocument, Packer, Paragraph, HeadingLevel, TextRun, ExternalHyperlink, Table as DocxTable, TableRow, TableCell, WidthType, ImageRun } from 'docx';
 
 // Configure marked for better rendering and security
 marked.setOptions({
