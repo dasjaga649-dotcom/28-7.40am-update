@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { marked } from 'marked';
 import './App.css';
 import Navigation from './components/Navigation';
+import { jsPDF } from 'jspdf';
+import { Document as DocxDocument, Packer, Paragraph, HeadingLevel, TextRun, ExternalHyperlink } from 'docx';
 
 // Configure marked for better rendering and security
 marked.setOptions({
