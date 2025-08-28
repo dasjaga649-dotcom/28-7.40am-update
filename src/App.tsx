@@ -275,8 +275,10 @@ function App() {
     processed = processed.replace(/\n\s*\n\s*\n/g, '\n\n');
 
     // Handle lists that might not be properly formatted
-    processed = processed.replace(/^(\s*)[-*+]\s/gm, '$1- ');
-    processed = processed.replace(/^(\s*)(\d+)\.\s/gm, '$1$2. ');
+    // Normalize bullets like '-' or '*' with missing or extra spaces, but avoid horizontal rules (---)
+    processed = processed.replace(/^(\s*)[-*+](?![-*+])\s*/gm, '$1- ');
+    // Normalize numbered lists
+    processed = processed.replace(/^(\s*)(\d+)\.\s*/gm, '$1$2. ');
 
     // Handle headers that might not have proper spacing
     processed = processed.replace(/^(#+)(\S)/gm, '$1 $2');
