@@ -784,61 +784,82 @@ const MessageActions: React.FC<{
       });
   };
 
-  const generatePDF = () => {
+  const generatePDF = async () => {
     try {
-      // Create content for PDF with uploaded logo
-      let content = '';
+      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      let y = 60;
 
-      // Add Hutech logo reference (uploaded image)
-      content += 'HUTECH SOLUTIONS\n';
-      content += 'Logo: https://cdn.builder.io/api/v1/image/assets%2F10441328364c47c595b473db8971cc31%2F1ba354186d5543baa8be89171a8f9823?format=webp&width=800\n';
-      content += 'Connecting People and Technology\n\n';
+      // Header
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(18);
+      doc.setTextColor(37, 99, 235);
+      doc.text('Hutech Solutions', 60, y);
+      y += 22;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(11);
+      doc.setTextColor(107, 114, 128);
+      doc.text('Connecting People and Technology', 60, y);
+      y += 24;
 
       if (message.query) {
-        content += `QUESTION: ${message.query}\n\n`;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(14);
+        doc.setTextColor(31, 41, 55);
+        const q = doc.splitTextToSize(message.query, pageWidth - 120);
+        doc.text(q, 60, y);
+        y += q.length * 16 + 8;
       }
 
-      const answerText = message.text?.replace(/<[^>]*>/g, '') || '';
-      content += `ANSWER:\n${answerText}\n\n`;
+      // Answer
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.setTextColor(55, 65, 81);
+      doc.text('Answer', 60, y);
+      y += 16;
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(31, 41, 55);
+      const answerText = (message.text?.replace(/<[^>]*>/g, '') || '').trim();
+      const answerLines = doc.splitTextToSize(answerText, pageWidth - 120);
+      doc.text(answerLines, 60, y, { maxWidth: pageWidth - 120 });
+      y += answerLines.length * 14 + 12;
 
-      // Add related content images if available
-      if (message.response?.related_content && message.response.related_content.length > 0) {
-        content += 'RELATED IMAGES:\n';
-        message.response.related_content.forEach(item => {
-          if (item.image) {
-            content += `${item.title}: ${item.image}\n`;
-          }
-        });
-        content += '\n';
-      }
-
-      // Add file links
+      // Files
       if (message.response?.file_links && message.response.file_links.length > 0) {
-        content += 'FILE LINKS:\n';
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(12);
+        doc.setTextColor(55, 65, 81);
+        doc.text('File Links', 60, y);
+        y += 16;
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(37, 99, 235);
         message.response.file_links.forEach(link => {
-          content += `${link.title}: ${link.url}\n`;
+          const line = `${link.title}: ${link.url}`;
+          const lines = doc.splitTextToSize(line, pageWidth - 120);
+          doc.text(lines, 60, y);
+          y += lines.length * 14 + 6;
         });
-        content += '\n';
+        y += 6;
       }
 
-      // Add related content URLs
+      // Related pages
       if (message.response?.related_content && message.response.related_content.length > 0) {
-        content += 'PAGE URLS:\n';
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(12);
+        doc.setTextColor(55, 65, 81);
+        doc.text('Related Pages', 60, y);
+        y += 16;
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(37, 99, 235);
         message.response.related_content.forEach(item => {
-          content += `${item.title}: ${item.url}\n`;
+          const line = `${item.title}: ${item.url}`;
+          const lines = doc.splitTextToSize(line, pageWidth - 120);
+          doc.text(lines, 60, y);
+          y += lines.length * 14 + 6;
         });
       }
 
-      // Create a simple text-based PDF substitute
-      const blob = new Blob([content], { type: 'text/plain' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'hutech-response.txt';
-      a.click();
-      URL.revokeObjectURL(url);
-
-      alert('Content downloaded as text file (PDF library not available in this environment)');
+      doc.save('hutech-response.pdf');
     } catch (error) {
       console.error('PDF generation failed:', error);
       alert('PDF export failed. Please try again.');
@@ -904,87 +925,81 @@ const MessageActions: React.FC<{
     }
   };
 
-  const generateDOCX = () => {
+  const generateDOCX = async () => {
     try {
-      // Create content for DOCX (using HTML format as fallback)
-      let htmlContent = `
-        <html>
-          <head>
-            <title>Hutech Solutions - Response</title>
-            <style>
-              body { font-family: Arial, sans-serif; margin: 40px; line-height: 1.6; }
-              h1 { color: #2563eb; border-bottom: 2px solid #2563eb; padding-bottom: 10px; }
-              h2 { color: #374151; margin-top: 30px; }
-              h3 { color: #6b7280; }
-              .logo { text-align: center; margin-bottom: 30px; }
-              .tagline { text-align: center; font-style: italic; color: #6b7280; margin-bottom: 30px; }
-              .content { margin: 20px 0; }
-              .links { margin-top: 20px; }
-              .links a { display: block; margin: 8px 0; padding: 5px; background: #f3f4f6; text-decoration: none; border-radius: 4px; }
-              .links a:hover { background: #e5e7eb; }
-              .images img { max-width: 100%; height: auto; margin: 10px 0; border: 1px solid #e5e7eb; border-radius: 8px; }
-              hr { border: none; border-top: 1px solid #e5e7eb; margin: 30px 0; }
-            </style>
-          </head>
-          <body>
-            <div class="logo">
-              <img src="https://cdn.builder.io/api/v1/image/assets%2F10441328364c47c595b473db8971cc31%2F1ba354186d5543baa8be89171a8f9823?format=webp&width=800" alt="Hutech Solutions" style="height: 80px;">
-            </div>
-            <div class="tagline">
-              <strong>Connecting People and Technology</strong>
-            </div>
-            <hr>
-      `;
+      const children: Paragraph[] = [];
+
+      children.push(new Paragraph({
+        text: 'Hutech Solutions',
+        heading: HeadingLevel.HEADING_1,
+      }));
+      children.push(new Paragraph({ text: 'Connecting People and Technology' }));
 
       if (message.query) {
-        htmlContent += `<h1>${message.query}</h1>`;
+        children.push(new Paragraph({
+          text: message.query,
+          heading: HeadingLevel.HEADING_2,
+        }));
       }
 
-      const answerText = message.text?.replace(/<[^>]*>/g, '') || '';
-      htmlContent += `<div class="content"><h2>Answer</h2><p>${answerText}</p></div>`;
-
-      // Add related content images
-      if (message.response?.related_content && message.response.related_content.length > 0) {
-        const itemsWithImages = message.response.related_content.filter(item => item.image);
-        if (itemsWithImages.length > 0) {
-          htmlContent += '<div class="images"><h2>Related Images</h2>';
-          itemsWithImages.forEach(item => {
-            htmlContent += `<h3>${item.title}</h3>`;
-            htmlContent += `<img src="${item.image}" alt="${item.title}">`;
-          });
-          htmlContent += '</div>';
-        }
+      const answerText = (message.text?.replace(/<[^>]*>/g, '') || '').trim();
+      if (answerText) {
+        children.push(new Paragraph({ text: 'Answer', heading: HeadingLevel.HEADING_3 }));
+        answerText.split('\n').forEach(line => {
+          if (line.trim()) children.push(new Paragraph({ text: line }));
+        });
       }
 
-      // Add file links
       if (message.response?.file_links && message.response.file_links.length > 0) {
-        htmlContent += '<div class="links"><h2>File Links</h2>';
+        children.push(new Paragraph({ text: 'File Links', heading: HeadingLevel.HEADING_3 }));
         message.response.file_links.forEach(link => {
-          htmlContent += `<a href="${link.url}" target="_blank">📄 ${link.title}</a>`;
+          children.push(
+            new Paragraph({
+              children: [
+                new TextRun({ text: `${link.title}: ` }),
+                new ExternalHyperlink({
+                  children: [new TextRun({ text: link.url, style: 'Hyperlink' })],
+                  link: link.url,
+                }),
+              ],
+            })
+          );
         });
-        htmlContent += '</div>';
       }
 
-      // Add related content URLs
       if (message.response?.related_content && message.response.related_content.length > 0) {
-        htmlContent += '<div class="links"><h2>Related Pages</h2>';
+        children.push(new Paragraph({ text: 'Related Pages', heading: HeadingLevel.HEADING_3 }));
         message.response.related_content.forEach(item => {
-          htmlContent += `<a href="${item.url}" target="_blank">🔗 ${item.title}</a>`;
+          children.push(
+            new Paragraph({
+              children: [
+                new TextRun({ text: `${item.title}: ` }),
+                new ExternalHyperlink({
+                  children: [new TextRun({ text: item.url, style: 'Hyperlink' })],
+                  link: item.url,
+                }),
+              ],
+            })
+          );
         });
-        htmlContent += '</div>';
       }
 
-      htmlContent += '</body></html>';
+      const doc = new DocxDocument({
+        sections: [
+          {
+            properties: {},
+            children,
+          },
+        ],
+      });
 
-      const blob = new Blob([htmlContent], { type: 'text/html' });
+      const blob = await Packer.toBlob(doc);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'hutech-response.html';
+      a.download = 'hutech-response.docx';
       a.click();
       URL.revokeObjectURL(url);
-
-      alert('Content downloaded as HTML file (DOCX library not available in this environment)');
     } catch (error) {
       console.error('DOCX generation failed:', error);
       alert('DOCX export failed. Please try again.');
@@ -1046,7 +1061,7 @@ const MessageActions: React.FC<{
                   }
                 }}
                 className="block w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                title="Export as PDF (text format)"
+                title="Export as PDF"
               >
                 PDF
               </button>
@@ -1076,7 +1091,7 @@ const MessageActions: React.FC<{
                   }
                 }}
                 className="block w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                title="Export as DOCX (HTML format)"
+                title="Export as DOCX"
               >
                 DOCX
               </button>
