@@ -531,7 +531,7 @@ function App() {
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 disabled={isLoading}
-                className="chat-search-input"
+                className={`chat-search-input${isLoading ? ' searching' : ''}`}
               />
 
               {/* Three Dots Menu Inside Input */}
@@ -548,15 +548,25 @@ function App() {
               </button>
 
               <button
-                type="submit"
-                disabled={isLoading || !inputValue.trim()}
-                className="chat-send-button"
+                type={inputValue.trim() ? 'submit' : 'button'}
+                onClick={!inputValue.trim() && !isLoading ? () => console.log('Voice input placeholder clicked') : undefined}
+                className={`chat-send-button${isLoading ? ' searching' : ''}`}
+                disabled={isLoading}
               >
                 {isLoading ? (
-                  <span>...</span>
-                ) : (
+                  <div className="searching-animation" aria-label="Loading">
+                    <span className="dot"></span>
+                    <span className="dot"></span>
+                    <span className="dot"></span>
+                  </div>
+                ) : inputValue.trim() ? (
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-5 h-5">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                  </svg>
+                ) : (
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
+                    <path d="M12 14a3 3 0 003-3V7a3 3 0 10-6 0v4a3 3 0 003 3z" />
+                    <path d="M19 11a1 1 0 10-2 0 5 5 0 11-10 0 1 1 0 10-2 0 7 7 0 006 6.92V21a1 1 0 102 0v-3.08A7 7 0 0019 11z" />
                   </svg>
                 )}
               </button>
