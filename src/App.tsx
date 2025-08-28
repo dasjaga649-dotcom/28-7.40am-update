@@ -274,11 +274,33 @@ function App() {
     processed = processed.replace(/\\n/g, '\n');
     processed = processed.replace(/\n\s*\n\s*\n/g, '\n\n');
 
-    // Handle lists that might not be properly formatted
-    // Normalize bullets like '-' or '*' with missing or extra spaces, but avoid horizontal rules (---)
-    processed = processed.replace(/^(\s*)[-*+](?![-*+])\s*/gm, '$1- ');
-    // Normalize numbered lists
-    processed = processed.replace(/^(\s*)(\d+)\.\s*/gm, '$1$2. ');
+    // Line-wise normalization to preserve horizontal rules (---) while fixing bullets
+    const lines = processed.split(/\n/);
+    const normalized = lines.map((line) => {
+      const trimmed = line.trim();
+      // Detect HR: three or more -, _, or * with only spaces between
+      if (/^[-_*](\s*[-_*]){2,}$/.test(trimmed)) {
+        return '---';
+      }
+      // Bullet like '-' or '*' or '+' with missing/extra spaces (but not HR)
+      const bulletMatch = line.match(/^(\s*)[-*+]\s*(.+)$/);
+      if (bulletMatch) {
+        const indent = bulletMatch[1];
+        const content = bulletMatch[2];
+        return `${indent}- ${content}`;
+      }
+      // Numbered list normalization
+      const numMatch = line.match(/^(\s*)(\d+)\.\s*(.+)$/);
+      if (numMatch) {
+        const indent = numMatch[1];
+        const num = numMatch[2];
+        const content = numMatch[3];
+        return `${indent}${num}. ${content}`;
+      }
+      return line;
+    }).join('\n');
+
+    processed = normalized;
 
     // Handle headers that might not have proper spacing
     processed = processed.replace(/^(#+)(\S)/gm, '$1 $2');
