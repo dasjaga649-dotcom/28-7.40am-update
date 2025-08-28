@@ -787,80 +787,109 @@ const MessageActions: React.FC<{
 
   const generatePDF = async () => {
     try {
-      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-      const pageWidth = doc.internal.pageSize.getWidth();
-      let y = 60;
+      const buildExportHtml = (): string => {
+        const htmlAnswer = safeRenderMarkdown(
+          renderIcons(
+            renderTables(message.text || '', message.response?.tables || [])
+          )
+        );
 
-      // Header
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(18);
-      doc.setTextColor(37, 99, 235);
-      doc.text('Hutech Solutions', 60, y);
-      y += 22;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(11);
-      doc.setTextColor(107, 114, 128);
-      doc.text('Connecting People and Technology', 60, y);
-      y += 24;
+        const relatedImages = (message.response?.related_content || [])
+          .filter(i => i.image)
+          .map(i => `<div style="margin: 10px 0;">
+              <div style="font-weight:600;color:#374151;margin-bottom:6px;">${i.title}</div>
+              <img src="${i.image}" alt="${i.title}" style="max-width:100%;height:auto;border:1px solid #e5e7eb;border-radius:8px"/>
+            </div>`)
+          .join('');
 
-      if (message.query) {
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(14);
-        doc.setTextColor(31, 41, 55);
-        const q = doc.splitTextToSize(message.query, pageWidth - 120);
-        doc.text(q, 60, y);
-        y += q.length * 16 + 8;
+        const files = (message.response?.file_links || [])
+          .map(f => `<div style="margin:6px 0;"><span>📄 </span><a href="${f.url}" target="_blank" style="color:#2563eb;text-decoration:none;">${f.title}</a></div>`)
+          .join('');
+
+        const pages = (message.response?.related_content || [])
+          .map(p => `<div style="margin:6px 0;"><span>🔗 </span><a href="${p.url}" target="_blank" style="color:#2563eb;text-decoration:none;">${p.title}</a></div>`)
+          .join('');
+
+        return `
+          <div style="padding:24px; font-family: Arial, Helvetica, sans-serif; color:#1f2937;">
+            ${message.query ? `<h1 style="font-size:18px;margin:0 0 12px 0;color:#111827;">${message.query}</h1>` : ''}
+            <div class="answer-block">${htmlAnswer}</div>
+            ${relatedImages ? `<h2 style="font-size:16px;margin:18px 0 8px 0;color:#111827;">Related Images</h2>${relatedImages}` : ''}
+            ${files ? `<h2 style="font-size:16px;margin:18px 0 8px 0;color:#111827;">Files</h2>${files}` : ''}
+            ${pages ? `<h2 style="font-size:16px;margin:18px 0 8px 0;color:#111827;">Related Pages</h2>${pages}` : ''}
+          </div>
+          <style>
+            .answer-block table { width:100%; border-collapse: collapse; margin: 12px 0; }
+            .answer-block th, .answer-block td { border: 1px solid #e5e7eb; padding: 8px; text-align:left; }
+            .answer-block thead { background:#f3f4f6; }
+            .answer-block img { max-width: 100%; height:auto; }
+            .answer-block p { margin: 8px 0; }
+            .answer-block ul { margin: 8px 0 8px 16px; }
+            .answer-block ol { margin: 8px 0 8px 16px; }
+            .answer-block h1,.answer-block h2,.answer-block h3 { margin: 12px 0 6px 0; }
+            code { background:#f3f4f6; padding:2px 4px; border-radius:4px; }
+          </style>
+        `;
+      };
+
+      const createTempContainer = (html: string): HTMLDivElement => {
+        const el = document.createElement('div');
+        el.style.position = 'fixed';
+        el.style.left = '-10000px';
+        el.style.top = '0';
+        el.style.width = '800px';
+        el.innerHTML = html;
+        document.body.appendChild(el);
+        return el;
+      };
+
+      const inlineImages = async (root: HTMLElement) => {
+        const imgs = Array.from(root.querySelectorAll('img')) as HTMLImageElement[];
+        await Promise.all(
+          imgs.map(async (img) => {
+            try {
+              const res = await fetch(img.src, { mode: 'cors' });
+              const blob = await res.blob();
+              const reader = new FileReader();
+              const dataUrl: string = await new Promise((resolve, reject) => {
+                reader.onloadend = () => resolve(reader.result as string);
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+              });
+              img.src = dataUrl;
+            } catch {}
+          })
+        );
+      };
+
+      const html = buildExportHtml();
+      const container = createTempContainer(html);
+      await inlineImages(container);
+
+      const canvas = await html2canvas(container, { scale: 2, useCORS: true });
+      const imgData = canvas.toDataURL('image/png');
+
+      const pdf = new jsPDF('p', 'pt', 'a4');
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+      const imgWidth = pdfWidth;
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+      let heightLeft = imgHeight;
+      let position = 0;
+
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pdfHeight;
+
+      while (heightLeft > 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pdfHeight;
       }
 
-      // Answer
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(12);
-      doc.setTextColor(55, 65, 81);
-      doc.text('Answer', 60, y);
-      y += 16;
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(31, 41, 55);
-      const answerText = (message.text?.replace(/<[^>]*>/g, '') || '').trim();
-      const answerLines = doc.splitTextToSize(answerText, pageWidth - 120);
-      doc.text(answerLines, 60, y, { maxWidth: pageWidth - 120 });
-      y += answerLines.length * 14 + 12;
-
-      // Files
-      if (message.response?.file_links && message.response.file_links.length > 0) {
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(12);
-        doc.setTextColor(55, 65, 81);
-        doc.text('File Links', 60, y);
-        y += 16;
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(37, 99, 235);
-        message.response.file_links.forEach(link => {
-          const line = `${link.title}: ${link.url}`;
-          const lines = doc.splitTextToSize(line, pageWidth - 120);
-          doc.text(lines, 60, y);
-          y += lines.length * 14 + 6;
-        });
-        y += 6;
-      }
-
-      // Related pages
-      if (message.response?.related_content && message.response.related_content.length > 0) {
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(12);
-        doc.setTextColor(55, 65, 81);
-        doc.text('Related Pages', 60, y);
-        y += 16;
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(37, 99, 235);
-        message.response.related_content.forEach(item => {
-          const line = `${item.title}: ${item.url}`;
-          const lines = doc.splitTextToSize(line, pageWidth - 120);
-          doc.text(lines, 60, y);
-          y += lines.length * 14 + 6;
-        });
-      }
-
-      doc.save('hutech-response.pdf');
+      pdf.save('hutech-response.pdf');
+      document.body.removeChild(container);
     } catch (error) {
       console.error('PDF generation failed:', error);
       alert('PDF export failed. Please try again.');
@@ -871,45 +900,52 @@ const MessageActions: React.FC<{
     try {
       let markdown = '';
 
-      // Add Hutech logo (uploaded image)
-      markdown += '![Hutech Solutions](https://cdn.builder.io/api/v1/image/assets%2F10441328364c47c595b473db8971cc31%2F1ba354186d5543baa8be89171a8f9823?format=webp&width=800)\n\n';
-      markdown += '# Hutech Solutions\n';
-      markdown += '*Connecting People and Technology*\n\n';
-      markdown += '---\n\n';
-
       if (message.query) {
         markdown += `# ${message.query}\n\n`;
       }
 
       const answerText = message.text?.replace(/<[^>]*>/g, '') || '';
-      markdown += `## Answer\n\n${answerText}\n\n`;
+      markdown += `${answerText}\n\n`;
 
-      // Add related content images
-      if (message.response?.related_content && message.response.related_content.length > 0) {
-        const itemsWithImages = message.response.related_content.filter(item => item.image);
-        if (itemsWithImages.length > 0) {
-          markdown += '## Related Images\n\n';
-          itemsWithImages.forEach(item => {
-            markdown += `### ${item.title}\n`;
-            markdown += `![${item.title}](${item.image})\n\n`;
+      // Tables as GitHub-flavored Markdown
+      if (message.response?.tables && message.response.tables.length > 0) {
+        message.response.tables.forEach(tbl => {
+          markdown += `\n### ${tbl.title}\n\n`;
+          if (tbl.headers && tbl.headers.length) {
+            markdown += `| ${tbl.headers.join(' | ')} |\n`;
+            markdown += `| ${tbl.headers.map(() => '---').join(' | ')} |\n`;
+          }
+          tbl.rows.forEach(row => {
+            markdown += `| ${row.join(' | ')} |\n`;
+          });
+          markdown += `\n`;
+        });
+      }
+
+      // Related images
+      if (message.response?.related_content) {
+        const imgs = message.response.related_content.filter(i => i.image);
+        if (imgs.length) {
+          markdown += `\n## Related Images\n\n`;
+          imgs.forEach(i => {
+            markdown += `![${i.title}](${i.image})\n\n`;
           });
         }
       }
 
-      // Add file links
+      // File links
       if (message.response?.file_links && message.response.file_links.length > 0) {
-        markdown += '## File Links\n\n';
+        markdown += '\n## Files\n\n';
         message.response.file_links.forEach(link => {
-          markdown += `- [📄 ${link.title}](${link.url})\n`;
+          markdown += `- [${link.title}](${link.url})\n`;
         });
-        markdown += '\n';
       }
 
-      // Add related content URLs
+      // Related pages
       if (message.response?.related_content && message.response.related_content.length > 0) {
-        markdown += '## Related Pages\n\n';
+        markdown += '\n## Related Pages\n\n';
         message.response.related_content.forEach(item => {
-          markdown += `- [🔗 ${item.title}](${item.url})\n`;
+          markdown += `- [${item.title}](${item.url})\n`;
         });
       }
 
@@ -930,70 +966,99 @@ const MessageActions: React.FC<{
     try {
       const children: Paragraph[] = [];
 
-      children.push(new Paragraph({
-        text: 'Hutech Solutions',
-        heading: HeadingLevel.HEADING_1,
-      }));
-      children.push(new Paragraph({ text: 'Connecting People and Technology' }));
-
       if (message.query) {
-        children.push(new Paragraph({
-          text: message.query,
-          heading: HeadingLevel.HEADING_2,
-        }));
+        children.push(new Paragraph({ text: message.query, heading: HeadingLevel.HEADING_1 }));
       }
 
       const answerText = (message.text?.replace(/<[^>]*>/g, '') || '').trim();
       if (answerText) {
-        children.push(new Paragraph({ text: 'Answer', heading: HeadingLevel.HEADING_3 }));
         answerText.split('\n').forEach(line => {
           if (line.trim()) children.push(new Paragraph({ text: line }));
         });
       }
 
+      // Tables
+      if (message.response?.tables && message.response.tables.length > 0) {
+        message.response.tables.forEach(tbl => {
+          children.push(new Paragraph({ text: tbl.title, heading: HeadingLevel.HEADING_2 }));
+          const rows: TableRow[] = [];
+          if (tbl.headers && tbl.headers.length) {
+            rows.push(
+              new TableRow({
+                children: tbl.headers.map(h => new TableCell({
+                  width: { size: 100 / tbl.headers.length, type: WidthType.PERCENTAGE },
+                  children: [new Paragraph({ children: [new TextRun({ text: h, bold: true })] })],
+                }))
+              })
+            );
+          }
+          tbl.rows.forEach(r => {
+            rows.push(
+              new TableRow({
+                children: r.map(cell => new TableCell({
+                  width: { size: 100 / (tbl.headers?.length || r.length || 1), type: WidthType.PERCENTAGE },
+                  children: [new Paragraph({ text: cell })],
+                }))
+              })
+            );
+          });
+          children.push(new DocxTable({ rows }));
+        });
+      }
+
+      // Images (related content)
+      if (message.response?.related_content) {
+        const imgs = message.response.related_content.filter(i => i.image);
+        if (imgs.length) {
+          children.push(new Paragraph({ text: 'Related Images', heading: HeadingLevel.HEADING_2 }));
+          for (const i of imgs) {
+            children.push(new Paragraph({ text: i.title, heading: HeadingLevel.HEADING_3 }));
+            try {
+              const res = await fetch(i.image as string);
+              const buf = await res.arrayBuffer();
+              children.push(new Paragraph({
+                children: [
+                  new ImageRun({ data: buf, transformation: { width: 480, height: 270 } })
+                ]
+              }));
+            } catch {}
+          }
+        }
+      }
+
+      // Files
       if (message.response?.file_links && message.response.file_links.length > 0) {
-        children.push(new Paragraph({ text: 'File Links', heading: HeadingLevel.HEADING_3 }));
+        children.push(new Paragraph({ text: 'Files', heading: HeadingLevel.HEADING_2 }));
         message.response.file_links.forEach(link => {
-          children.push(
-            new Paragraph({
-              children: [
-                new TextRun({ text: `${link.title}: ` }),
-                new ExternalHyperlink({
-                  children: [new TextRun({ text: link.url, style: 'Hyperlink' })],
-                  link: link.url,
-                }),
-              ],
-            })
-          );
+          children.push(new Paragraph({
+            children: [
+              new TextRun({ text: `${link.title}: ` }),
+              new ExternalHyperlink({
+                children: [new TextRun({ text: link.url, style: 'Hyperlink' })],
+                link: link.url,
+              }),
+            ]
+          }));
         });
       }
 
+      // Related Pages
       if (message.response?.related_content && message.response.related_content.length > 0) {
-        children.push(new Paragraph({ text: 'Related Pages', heading: HeadingLevel.HEADING_3 }));
+        children.push(new Paragraph({ text: 'Related Pages', heading: HeadingLevel.HEADING_2 }));
         message.response.related_content.forEach(item => {
-          children.push(
-            new Paragraph({
-              children: [
-                new TextRun({ text: `${item.title}: ` }),
-                new ExternalHyperlink({
-                  children: [new TextRun({ text: item.url, style: 'Hyperlink' })],
-                  link: item.url,
-                }),
-              ],
-            })
-          );
+          children.push(new Paragraph({
+            children: [
+              new TextRun({ text: `${item.title}: ` }),
+              new ExternalHyperlink({
+                children: [new TextRun({ text: item.url, style: 'Hyperlink' })],
+                link: item.url,
+              })
+            ]
+          }));
         });
       }
 
-      const doc = new DocxDocument({
-        sections: [
-          {
-            properties: {},
-            children,
-          },
-        ],
-      });
-
+      const doc = new DocxDocument({ sections: [{ properties: {}, children }] });
       const blob = await Packer.toBlob(doc);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
