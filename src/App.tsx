@@ -813,9 +813,7 @@ const MessageActions: React.FC<{
     try {
       const buildExportHtml = (): string => {
         const htmlAnswer = safeRenderMarkdown(
-          renderIcons(
-            renderTables(message.text || '', message.response?.tables || [])
-          )
+          renderTables(message.text || '', message.response?.tables || [])
         );
 
         const relatedImages = (message.response?.related_content || [])
@@ -1254,9 +1252,7 @@ const BotMessage: React.FC<{
           <div className="p-4 rounded-xl prose text-gray-800">
             <div dangerouslySetInnerHTML={{
               __html: safeRenderMarkdown(
-                renderIcons(
-                  renderTables(message.text, response?.tables || [])
-                )
+                renderTables(message.text, response?.tables || [])
               )
             }} />
           </div>
