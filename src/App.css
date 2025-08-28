@@ -13,7 +13,7 @@
         .chat-history-container {
           flex-grow: 1;
           padding-top: 2rem;
-          padding-bottom: 0;
+          padding-bottom: 6rem;
           display: flex;
           flex-direction: column;
           gap: 1.5rem;
@@ -340,6 +340,7 @@
           align-items: center;
           gap: 0.5rem;
           width: 100%;
+          z-index: 1;
         }
 
         .carousel-nav-button {
@@ -356,7 +357,7 @@
           transition: all 0.2s ease-in-out;
           color: #6b7280;
           box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-          z-index: 2;
+          z-index: 1;
         }
 
         .carousel-nav-button:hover:not(.disabled) {
@@ -489,7 +490,7 @@
 
         .mini-card-hostname {
           font-size: 0.625rem;
-          color: #059669;
+          color: #6b7280;
           font-weight: 500;
           line-height: 1.2;
         }
@@ -602,11 +603,16 @@
           align-items: center;
           gap: 0.25rem;
           transition: all 0.2s ease-in-out;
+          color: #6b7280;
         }
 
         .prose a[target="_blank"]:hover {
-          color: #1f2937;
+          color: #374151;
           transform: translateX(2px);
+        }
+
+        .chat-input-sticky {
+          z-index: 30;
         }
 
         /* CLIENT PAGE STYLES */
